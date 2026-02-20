@@ -1,0 +1,45 @@
+service: eks-upgrade-watcher
+
+provider:
+  name: aws
+  runtime: python3.11
+  region: us-east-1
+  memorySize: 512
+  timeout: 60
+  environment:
+    STATE_TABLE: ${self:service}-state-${opt:stage, 'dev'}
+    SECRET_NAME: eks-upgrade-watcher/config
+
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - eks:DescribeClusterVersions
+            - eks:ListInsights
+            - eks:DescribeInsight
+            - dynamodb:GetItem
+            - dynamodb:PutItem
+            - secretsmanager:GetSecretValue
+            - ses:SendEmail
+          Resource: "*"
+
+functions:
+  watcher:
+    handler: src/handler.handler
+    events:
+      - schedule: rate(1 day)
+
+resources:
+  Resources:
+    StateTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:provider.environment.STATE_TABLE}
+        AttributeDefinitions:
+          - AttributeName: pk
+            AttributeType: S
+        KeySchema:
+          - AttributeName: pk
+            KeyType: HASH
+        BillingMode: PAY_PER_REQUEST
